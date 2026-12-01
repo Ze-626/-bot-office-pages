@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="值班楼">
+<meta name="theme-color" content="#15131f">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>值班楼 · 加密版</title>
+<style>
+:root{--bg:#15131f;--panel:#1d1a2c;--line:#2f2a47;--txt:#ece9f6;--mut:#9a94b3;--acc:#8b7cff;
+ --working:#4aa3ff;--idle:#8b93a7;--waiting:#ffc93c;--error:#ff4d5a;--done:#3ddc84;--sheet:92px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
+ font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+ -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+#app{position:fixed;inset:0;display:flex}
+#stage{position:relative;flex:1;min-width:0;touch-action:none;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#231f38 0%,#15131f 70%)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
+#hud{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));pointer-events:none}
+#hud h1{margin:0;font-size:15px;letter-spacing:1px;font-weight:800;text-shadow:2px 2px 0 #000}
+#hud h1 span{color:var(--acc)}
+#hud .sub{font-size:11px;color:var(--mut);margin-top:2px;text-shadow:1px 1px 0 #000}
+#zoom{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px}
+.pxbtn{background:#2a2540;border:2px solid #000;box-shadow:inset -2px -2px 0 #1a1629,inset 2px 2px 0 #463e6b;color:#fff;
+ border-radius:0;padding:6px 10px;font-size:13px;cursor:pointer;min-width:36px;min-height:34px}
+.pxbtn:active{box-shadow:inset 2px 2px 0 #1a1629}
+.pxbtn.pri{background:#5b4bd6;box-shadow:inset -2px -2px 0 #3b2fa0,inset 2px 2px 0 #8a7cff}
+.pxbtn.on{background:#7a3fb0}
+#banner{position:absolute;left:50%;top:calc(52px + env(safe-area-inset-top));transform:translateX(-50%);max-width:92%;
+ background:#5a1d28;border:2px solid #000;padding:8px 12px;font-size:12px;line-height:1.5;display:none;z-index:5}
+#banner.show{display:block}
+#side{width:330px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-left:3px solid #000;
+ box-shadow:inset 3px 0 0 var(--line);z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+#handle{display:none;padding:7px 0 2px;cursor:pointer}
+#handle span{display:block;width:44px;height:5px;margin:0 auto;background:#4a4466;border-radius:3px}
+#sh{padding:10px 12px 8px;border-bottom:3px solid #000;box-shadow:0 2px 0 var(--line)}
+#sh .r1,#sh .r2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#sh .r2{margin-top:7px;font-size:12px;color:var(--mut)}
+#sh .grow{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 8px;background:#13111c;border:2px solid #000}
+.pill i{width:8px;height:8px;display:inline-block;background:var(--idle)}
+.pill.ok i{background:var(--done);animation:blink 1.6s steps(2) infinite}
+.pill.conn i{background:var(--waiting)}
+.pill.err i,.pill.nocrypto i{background:var(--error)}
+.pill.demo i{background:var(--acc);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+#counts{font-size:12px;color:var(--mut)}
+#counts b{color:var(--txt);font-weight:700}
+#fail{font-size:11px;color:var(--mut);padding:2px 6px;border:1px dashed #3d3760}
+#fail.has{color:#ffb3b9;border-color:#7a2f3a}
+#list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 0 10px;touch-action:pan-y}
+.row{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;cursor:pointer;border-left:4px solid transparent}
+.row:active{background:#26223a}
+.row.sel{background:#2b2645;border-left-color:var(--acc)}
+.row .dot{width:12px;height:12px;flex:none;margin-top:3px;border:2px solid #000}
+.row .mid{flex:1;min-width:0}
+.row .nm{font-size:14px;font-weight:700;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.row .st{font-size:11px;font-weight:600}
+.row .tk{font-size:12px;color:var(--mut);margin-top:2px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+.row .tk.none{opacity:.6;font-style:italic}
+.row .ago{font-size:11px;color:var(--mut);flex:none;margin-top:2px;white-space:nowrap}
+#modal{position:fixed;inset:0;background:rgba(8,6,16,.78);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+#modal.hidden{display:none}
+.card{background:var(--panel);border:3px solid #000;box-shadow:0 0 0 3px var(--line),8px 8px 0 #000;max-width:380px;width:100%;padding:18px}
+.card h2{margin:0 0 8px;font-size:18px}
+.card p{margin:6px 0;font-size:13px;color:var(--mut);line-height:1.55}
+.card input[type=password],.card input[type=text]{width:100%;font-size:16px;padding:10px;margin:10px 0 6px;background:#0f0d17;color:#fff;border:2px solid #000;box-shadow:inset 0 0 0 2px var(--line);border-radius:0;-webkit-user-select:text;user-select:text}
+.card label{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.card .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.card .small{font-size:12px}
+.card a{color:#b9afff}
+.card .err{color:#ff9aa3;font-size:12px;min-height:16px}
+body.has-badge #side{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+body.has-badge{--sheet:156px}
+@media (max-height:520px) and (orientation:landscape){#side{width:270px}.row{padding:6px 10px}}
+@media (max-width:760px) and (orientation:portrait){
+ #app{display:block}
+ #stage{position:absolute;inset:0}
+ #side{position:fixed;left:0;right:0;bottom:0;width:auto;height:min(60vh,560px);border-left:none;border-top:3px solid #000;
+  box-shadow:inset 0 3px 0 var(--line),0 -6px 18px rgba(0,0,0,.5);border-radius:14px 14px 0 0;
+  transition:transform .28s ease;transform:translateY(calc(100% - var(--sheet) - env(safe-area-inset-bottom)))}
+ #side.open{transform:none}
+ #handle{display:block}
+ #sh{padding-top:4px}
+ #zoom{flex-direction:row}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hud"><h1>值班楼 <span>· 加密版</span></h1><div class="sub" id="hudsub">端到端加密 · 实时状态</div></div>
+  <div id="zoom"><button class="pxbtn" id="zin" aria-label="放大">＋</button><button class="pxbtn" id="zout" aria-label="缩小">－</button><button class="pxbtn" id="zfit" aria-label="全景">⤢</button></div>
+  <div id="banner"></div>
+ </div>
+ <aside id="side">
+  <div id="handle"><span></span></div>
+  <div id="sh">
+   <div class="r1"><span id="conn" class="pill"><i></i><span>启动中</span></span><span id="counts" class="grow"></span></div>
+   <div class="r2"><span id="upd" class="grow">最新动态 —</span><span id="fail" title="收到但无法用当前密钥解密的消息">无法解密 0</span>
+    <button class="pxbtn" id="btnDemo">演示</button><button class="pxbtn" id="btnKey">密钥/令牌</button></div>
+  </div>
+  <div id="list"></div>
+ </aside>
+</div>
+<div id="modal" class="hidden"><div class="card">
+ <h2>🔑 密钥与 GitHub 令牌</h2>
+ <p>状态在发出前已用 AES-256 加密，存放在你的 GitHub 私有仓库里。需要①共享密钥（解密）和②GitHub 令牌（读取私有仓库）。两者只保存在这台设备的浏览器里：密钥从不外发，令牌只发给 api.github.com。</p>
+ <input id="keyIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="① 粘贴共享密钥">
+ <input id="tokIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="② 粘贴 GitHub 令牌（github_pat_…）" style="margin-top:8px">
+ <label><input type="checkbox" id="showKey"> 显示内容</label>
+ <p class="small" id="savedHint"></p>
+ <div class="err" id="keyErr"></div>
+ <div class="btns"><button class="pxbtn" id="keyCancel">取消</button><button class="pxbtn pri" id="keySave">保存</button></div>
+ <p class="small">还没有密钥？<a href="#" id="tryDemo">先看演示模式</a> · <a href="#" id="resetAll">清除本机保存的密钥和令牌</a></p>
+</div></div>
+<script>
+'use strict';
+(function(){
+/* ================= 配置 ================= */
+const DEFAULT_REPO='Ze-626/bot-office-status';
+const qs=new URLSearchParams(location.search);
+const REPO=(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(qs.get('repo')||'')?qs.get('repo'):DEFAULT_REPO);
+const GH_API='https://api.github.com/repos/'+REPO;
+const POLL_MS=5000; // GitHub 每个令牌每小时 5000 次；每 5 秒 1 次目录请求（未变化时 304）+ 变化的文件，远低于上限
+const STALE_MS=30*60*1000; // 超过 30 分钟没更新的 工作中/已完成 显示为空闲
+let backoff=0;
+const LS={key:'gbw.key',tok:'gbw.ghtoken',shas:'gbw.shas.'+REPO,etag:'gbw.etag.'+REPO,state:'gbw.state.gh.'+REPO};
+const BOTS=['Leader','Hr bots','Codex','Canva PPT','Mémoire','Note','Révision','CS50','France-IOI','DELF Examen','Transfer Scolaire','Quotidien','Alimentaire','Sport','Santé','Life Partner','Administration','icost','ticket de train','Achat','Gestionnaire Mail','Industry Scout','X Gestion','Stage','典典の工作小助手'];
+const STATUSES=['working','idle','waiting','error','done'];
+const SC={working:'#4aa3ff',idle:'#8b93a7',waiting:'#ffc93c',error:'#ff4d5a',done:'#3ddc84'};
+const SL={working:'工作中',idle:'空闲',waiting:'等你处理',error:'出错',done:'已完成'};
+const SORD={waiting:0,error:1,working:2,done:3,idle:4};
+const $=id=>document.getElementById(id);
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+
+/* ================= 加密（兼容 openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -salt） ================= */
+const HAS_CRYPTO=!!(window.crypto&&window.crypto.subtle&&typeof window.crypto.subtle.deriveBits==='function');
+const te=new TextEncoder(),td=new TextDecoder('utf-8',{fatal:true});
+const MAGIC=[83,97,108,116,101,100,95,95];// "Salted__"
+function b64ToBytes(s){const bin=atob(String(s).replace(/\s+/g,''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function bytesToB64(u){let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+const baseKeyCache=new Map();
+function baseKey(pass){let k=baseKeyCache.get(pass);if(!k){k=crypto.subtle.importKey('raw',te.encode(pass),'PBKDF2',false,['deriveBits']);baseKeyCache.set(pass,k)}return k}
+async function keyIv(pass,salt){
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:100000},await baseKey(pass),384));
+ const key=await crypto.subtle.importKey('raw',bits.slice(0,32),{name:'AES-CBC'},false,['encrypt','decrypt']);
+ return {key,iv:bits.slice(32,48)};
+}
+async function decryptOpenSSL(b64,pass){
+ const raw=b64ToBytes(b64);
+ if(raw.length<32||(raw.length-16)%16!==0)throw new Error('len');
+ for(let i=0;i<8;i++)if(raw[i]!==MAGIC[i])throw new Error('magic');
+ const {key,iv}=await keyIv(pass,raw.slice(8,16));
+ const pt=await crypto.subtle.decrypt({name:'AES-CBC',iv},key,raw.slice(16));
+ return td.decode(pt);
+}
+async function encryptOpenSSL(text,pass){
+ const salt=crypto.getRandomValues(new Uint8Array(8));
+ const {key,iv}=await keyIv(pass,salt);
+ const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-CBC',iv},key,te.encode(text)));
+ const out=new Uint8Array(16+ct.length);out.set(MAGIC,0);out.set(salt,8);out.set(ct,16);
+ return bytesToB64(out);
+}
+function parsePayload(txt){
+ const o=JSON.parse(txt);
+ if(!o||typeof o!=='object'||typeof o.bot!=='string'||!o.bot.trim())throw new Error('bot');
+ const s=String(o.status||'').toLowerCase().trim();
+ if(!STATUSES.includes(s))throw new Error('status');
+ const ts=Number(o.ts);
+ return {bot:o.bot.trim().slice(0,48),status:s,task:String(o.task==null?'':o.task).trim().slice(0,200),ts:(isFinite(ts)&&ts>1e9)?ts:null};
+}
+
+/* ================= 状态 ================= */
+function freshState(){return {bots:{},fail:0,ok:0}}
+function loadState(){try{const s=JSON.parse(lsGet(LS.state)||'null');if(s&&s.bots)return Object.assign(freshState(),s)}catch(e){}return freshState()}
+let state=loadState();
+let demo=false,demoKey=null,demoTimer=null,savedState=null;
+let saveTimer=null,uiPending=false,lastIdle='';
+function saveState(){if(demo)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>lsSet(LS.state,JSON.stringify(state)),300)}
+const getKey=()=>(lsGet(LS.key)||'').trim();
+const getTok=()=>(lsGet(LS.tok)||'').trim();
+const viewStatus=v=>(Date.now()-v.t>STALE_MS&&(v.status==='working'||v.status==='done'))?'idle':v.status;
+
+async function handleBody(body,tSec,pass){
+ try{
+  const p=parsePayload(await decryptOpenSSL(body,pass));
+  applyUpdate(p,Math.round((p.ts||tSec||Date.now()/1000)*1000));
+  state.ok=(state.ok||0)+1;
+  return true;
+ }catch(e){state.fail=(state.fail||0)+1;saveState();scheduleUI();return false}
+}
+function applyUpdate(p,t){
+ const prev=state.bots[p.bot];
+ if(prev&&prev.t>t)return;
+ state.bots[p.bot]={status:p.status,task:p.task,t};
+ const b=ensureBot(p.bot);
+ const fresh=Date.now()-t<120000;
+ b.setStatus(demo?p.status:viewStatus(state.bots[p.bot]),p.task,t,fresh);
+ saveState();scheduleUI();
+}
+
+/* ================= 轮询 GitHub 私有仓库 ================= */
+let conn='init',connMsg='',lastPollOk=0,polling=false,pollTimer=null;
+function setConn(c,m){conn=c;connMsg=m||'';scheduleUI()}
+function loadShas(){try{return JSON.parse(lsGet(LS.shas)||'{}')||{}}catch(e){return {}}}
+let shas=loadShas();
+function ghHeaders(tok,extra){return Object.assign({'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},extra||{})}
+function rateErr(r){
+ const rem=r.headers.get('x-ratelimit-remaining'),reset=parseInt(r.headers.get('x-ratelimit-reset')||'0',10),ra=parseInt(r.headers.get('retry-after')||'0',10)||0;
+ if(r.status===429||(r.status===403&&(rem==='0'||ra))){const w=rem==='0'&&reset?reset*1000-Date.now():ra*1000;backoff=Math.min(15*60000,Math.max(30000,w||0,backoff*2));return new Error('GitHub 限流，'+Math.round(backoff/1000)+' 秒后重试')}
+ return null}
+async function pollOnce(){
+ if(demo)return;
+ if(!HAS_CRYPTO){setConn('nocrypto');return}
+ const pass=getKey(),tok=getTok();
+ if(!pass||!tok){setConn('nokey');return}
+ if(polling)return;polling=true;
+ if(conn!=='ok')setConn('conn');
+ try{
+  const et=lsGet(LS.etag);
+  const r=await fetch(GH_API+'/contents/status?ref=main',{cache:'no-store',headers:ghHeaders(tok,et?{'If-None-Match':et}:{})});
+  let e=rateErr(r);if(e)throw e;
+  if(r.status===401){backoff=60000;throw new Error('GitHub 令牌无效或已过期（401），请点「密钥/令牌」重新粘贴')}
+  if(r.status===304){backoff=0;lastPollOk=Date.now();setConn('ok');return}
+  let list=[];
+  if(r.status===404){
+   const rr=await fetch(GH_API,{cache:'no-store',headers:ghHeaders(tok)});
+   if(!rr.ok){backoff=60000;throw new Error('令牌无权访问仓库 '+REPO+'（HTTP '+rr.status+'）')}
+  }else if(!r.ok)throw new Error('HTTP '+r.status);
+  else{list=await r.json();if(!Array.isArray(list))list=[]}
+  backoff=0;
+  const seen={};
+  for(const f of list){
+   if(!f||f.type!=='file'||!/\.enc$/.test(f.name||''))continue;
+   seen[f.path]=f.sha;
+   if(shas[f.path]===f.sha)continue;
+   if(demo||getKey()!==pass||getTok()!==tok)return;
+   const br=await fetch(GH_API+'/git/blobs/'+f.sha,{cache:'force-cache',headers:ghHeaders(tok,{'Accept':'application/vnd.github.raw'})});
+   e=rateErr(br);if(e)throw e;
+   if(!br.ok)continue;
+   const body=(await br.text()).trim();
+   if(demo||getKey()!==pass)return;
+   await handleBody(body,null,pass);
+   shas[f.path]=f.sha;lsSet(LS.shas,JSON.stringify(shas));
+  }
+  for(const k of Object.keys(shas))if(!(k in seen))delete shas[k];
+  lsSet(LS.shas,JSON.stringify(shas));
+  const ne=r.headers.get('etag');if(ne)lsSet(LS.etag,ne);else lsDel(LS.etag);
+  lastPollOk=Date.now();setConn('ok');
+ }catch(e){setConn('err',String(e&&e.message||e))}
+ finally{polling=false}
+}
+function sweepStale(){if(demo)return;let ch=false;for(const [n,v] of Object.entries(state.bots)){const bt=bots.get(n);if(!bt)continue;const vs=viewStatus(v);if(bt.status!==vs){bt.setStatus(vs,v.task,v.t,false);ch=true}}if(ch){assignIdle();scheduleUI()}}
+setInterval(sweepStale,15000);
+function schedulePoll(delay){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await pollOnce();schedulePoll(backoff||POLL_MS)},delay==null?POLL_MS:delay)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!backoff)schedulePoll(0)});
+window.addEventListener('online',()=>schedulePoll(0));
+
+/* ================= 场景几何 ================= */
+const GW=19,GH=13,TW=16,TH=8,WALL=80,OX=GH*TW+8,OY=WALL+12,BW=(GW+GH)*TW+16,BH=OY+(GW+GH)*TH+14;
+const P=(x,y)=>[OX+(x-y)*TW,OY+(x+y)*TH];
+const DESKS=[];
+for(let r=0;r<5;r++)for(let c=0;c<5;c++){const dx=1.0+c*2.4,dy=1.0+r*2.4;DESKS.push({dx,dy,w:1.6,d:0.8,seat:{x:dx+0.8,y:dy+1.3},side:{x:dx+2.0,y:dy+1.3},owner:null})}
+const HOT=[14.8,16.1,17.4].map(x=>({dx:x-0.55,dy:9.25,w:1.1,d:0.75,hot:true,seat:{x,y:10.55},side:{x:x+0.6,y:11.4},owner:null}));
+const SEATS=DESKS.concat(HOT);
+const LANES=[0.45,3.0,5.4,7.8,10.2,13.0],BANDS=[0.5,2.3,4.7,7.1,9.5,11.9];
+const IDLE_SPOTS=[
+ {x:14.9,y:1.5,pose:'sitFront',lift:0},{x:15.8,y:1.5,pose:'sitFront',lift:0},{x:16.7,y:1.5,pose:'sitFront',lift:0},
+ {x:14.6,y:4.35,pose:'sitFront',lift:-4},{x:16.2,y:4.55,pose:'sitFront',lift:-4},{x:17.8,y:4.35,pose:'sitFront',lift:-4},
+ {x:18.1,y:1.55,pose:'sip',lift:0},{x:18.6,y:2.35,pose:'sip',lift:0}];
+const near=(a,b)=>Math.abs(a-b)<0.12;
+function nearestOf(arr,v){let b=arr[0];for(const a of arr)if(Math.abs(a-v)<Math.abs(b-v))b=a;return b}
+const inWork=p=>p.x<12.8;
+function makePath(f,t){
+ if(!inWork(f)&&!inWork(t))return [{x:t.x,y:t.y}];
+ const Lf=inWork(f)?nearestOf(LANES,f.x):13.0,Lt=inWork(t)?nearestOf(LANES,t.x):13.0;
+ const fb=BANDS.some(b=>near(b,f.y)),tb=BANDS.some(b=>near(b,t.y));
+ let pts;
+ if(fb&&tb&&near(f.y,t.y))pts=[{x:t.x,y:t.y}];
+ else{
+  const B=fb?f.y:nearestOf(BANDS,(f.y+t.y)/2);
+  pts=fb?[{x:Lt,y:f.y},{x:Lt,y:t.y},{x:t.x,y:t.y}]:[{x:Lf,y:f.y},{x:Lf,y:B},{x:Lt,y:B},{x:Lt,y:t.y},{x:t.x,y:t.y}];
+ }
+ const out=[];let last=f;
+ for(const p of pts){if(Math.hypot(p.x-last.x,p.y-last.y)>0.02){out.push(p);last=p}}
+ return out;
+}
+function randFloor(){
+ const r=Math.random();
+ if(r<0.45)return {x:0.6+Math.random()*12,y:BANDS[1+Math.floor(Math.random()*5)]};
+ if(r<0.6)return {x:LANES[Math.floor(Math.random()*LANES.length)],y:0.6+Math.random()*11.8};
+ if(r<0.85)return {x:13.7+Math.random()*4.8,y:5.6+Math.random()*3.0};
+ return {x:13.7+Math.random()*4.8,y:11.9+Math.random()*0.8};
+}
+
+/* ================= 像素绘图工具 ================= */
+const buf=document.createElement('canvas');buf.width=BW;buf.height=BH;
+const b=buf.getContext('2d');b.imageSmoothingEnabled=false;
+const bg=document.createElement('canvas');bg.width=BW;bg.height=BH;
+function R(x,y,w,h,c,ctx){ctx=ctx||b;ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function fillPoly(ctx,pts,col){
+ ctx.fillStyle=col;let y0=Infinity,y1=-Infinity;
+ for(const p of pts){if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}
+ y0=Math.round(y0);y1=Math.round(y1);
+ for(let y=y0;y<y1;y++){const yc=y+0.5;let xl=Infinity,xr=-Infinity;
+  for(let i=0;i<pts.length;i++){const a=pts[i],q=pts[(i+1)%pts.length];
+   if((a[1]<=yc&&q[1]>yc)||(q[1]<=yc&&a[1]>yc)){const x=a[0]+(yc-a[1])*(q[0]-a[0])/(q[1]-a[1]);if(x<xl)xl=x;if(x>xr)xr=x}}
+  if(xr>xl){const L=Math.round(xl);ctx.fillRect(L,y,Math.max(1,Math.round(xr)-L),1)}}
+}
+const up=(p,d)=>[p[0],p[1]-d];
+function isoBox(ctx,gx,gy,sx,sy,z,h,ct,cl,cr,edge){
+ const A=P(gx,gy),B=P(gx+sx,gy),C=P(gx+sx,gy+sy),D=P(gx,gy+sy);
+ fillPoly(ctx,[up(D,z),up(C,z),up(C,z+h),up(D,z+h)],cl);
+ fillPoly(ctx,[up(C,z),up(B,z),up(B,z+h),up(C,z+h)],cr);
+ fillPoly(ctx,[up(A,z+h),up(B,z+h),up(C,z+h),up(D,z+h)],ct);
+ if(edge){const c=up(C,z+h);R(c[0],c[1]-1,1,Math.max(1,h),edge,ctx)}
+}
+function shade(hex,f){const n=parseInt(hex.slice(1),16);let r=n>>16,g=(n>>8)&255,bb=n&255;
+ const m=v=>Math.max(0,Math.min(255,Math.round(f<0?v*(1+f):v+(255-v)*f)));return '#'+((1<<24)|(m(r)<<16)|(m(g)<<8)|m(bb)).toString(16).slice(1)}
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function wallPoly(ctx,side,a,bb,z0,z1,col){ // side 'L' = gx=0 墙 (沿 gy)，'R' = gy=0 墙 (沿 gx)
+ const p=side==='L'?[P(0,a),P(0,bb)]:[P(a,0),P(bb,0)];
+ fillPoly(ctx,[up(p[0],z1),up(p[1],z1),up(p[1],z0),up(p[0],z0)],col);
+}
+
+/* ---------- 静态背景：地板 + 墙 + 白板 ---------- */
+function drawBG(){
+ const c=bg.getContext('2d');c.imageSmoothingEnabled=false;c.clearRect(0,0,BW,BH);
+ // 墙
+ wallPoly(c,'L',0,GH,0,WALL,'#433d60');wallPoly(c,'R',0,GW,0,WALL,'#514a73');
+ for(let i=0;i<GW;i+=1)wallPoly(c,'R',i,i+0.04,4,WALL-4,'#4b456b');
+ for(let i=0;i<GH;i+=1)wallPoly(c,'L',i,i+0.04,4,WALL-4,'#3e3859');
+ wallPoly(c,'L',0,GH,0,5,'#2c2742');wallPoly(c,'R',0,GW,0,5,'#36304f');
+ wallPoly(c,'L',0,GH,WALL-3,WALL,'#6a6292');wallPoly(c,'R',0,GW,WALL-3,WALL,'#7a72a6');
+ const k=P(0,0);R(k[0],k[1]-WALL,1,WALL,'#2a2540',c);
+ // 地板
+ for(let gx=0;gx<GW;gx++)for(let gy=0;gy<GH;gy++){
+  let col;
+  const lounge=gx>=13;
+  if(lounge){col=((gx+gy)%2)?'#3b5566':'#405b6c'}
+  else{col=(gx%2)?'#6e513b':'#765841';if((gy+Math.floor(gx/2))%3===0)col=shade(col,-0.06)}
+  fillPoly(c,[P(gx,gy),P(gx+1,gy),P(gx+1,gy+1),P(gx,gy+1)],col);
+ }
+ // 地毯
+ fillPoly(c,[P(13.9,0.5),P(18.8,0.5),P(18.8,3.9),P(13.9,3.9)],'#4b3566');
+ fillPoly(c,[P(14.1,0.65),P(18.6,0.65),P(18.6,3.75),P(14.1,3.75)],'#6a4a8c');
+ fillPoly(c,[P(14.3,0.8),P(18.4,0.8),P(18.4,3.6),P(14.3,3.6)],'#5d4080');
+ fillPoly(c,[P(14.0,9.0),P(18.6,9.0),P(18.6,11.9),P(14.0,11.9)],'#2f4a3b');
+ // 走廊分隔线
+ for(let gy=0;gy<GH;gy+=0.5){const a=P(12.9,gy);R(a[0],a[1],2,1,'#8a6a4c',c)}
+ // 白板（左墙）
+ wallPoly(c,'L',3.6,8.4,20,60,'#2d2b3d');wallPoly(c,'L',3.75,8.25,23,57,'#f2f4f7');
+ const notes=[['#ffd84d',4.3,50],['#7fe0a1',5.2,50],['#ff9fb2',6.1,50],['#8fc7ff',7.0,50],['#ffd84d',4.6,38],['#ff9fb2',5.6,40],['#8fc7ff',6.6,36],['#7fe0a1',7.4,42]];
+ for(const [col,gy,z] of notes)wallPoly(c,'L',gy,gy+0.45,z-7,z,col);
+ for(let i=0;i<4;i++){wallPoly(c,'L',4.1+i*1.0,4.8+i*1.0,29,30,'#4a6cd0')}
+ wallPoly(c,'L',3.9,8.1,57,59,'#8d8aa3');
+ wallPoly(c,'L',5.5,6.6,18,21,'#9a97ad');// 笔槽
+ // 公告栏（左墙）
+ wallPoly(c,'L',9.6,11.8,30,56,'#8a5a32');wallPoly(c,'L',9.75,11.65,32,54,'#c38b55');
+ wallPoly(c,'L',10.0,10.6,40,51,'#fff6d6');wallPoly(c,'L',10.9,11.4,36,47,'#d6ecff');
+}
+
+/* ---------- 动态墙面：窗户、时钟 ---------- */
+const WINDOWS=[[1.0,3.0],[5.4,7.4],[8.6,10.6],[14.0,16.2]];
+function skyCols(){const h=new Date().getHours()+new Date().getMinutes()/60;
+ if(h>=7.5&&h<17)return ['#7cc8ff','#bfe6ff',0];
+ if((h>=17&&h<19)||(h>=6.5&&h<7.5))return ['#ff8a65','#ffcf86',0];
+ return ['#141b44','#28346b',1];}
+const STARS=Array.from({length:40},()=>[Math.random(),Math.random()]);
+function drawWallDyn(t){
+ const [c1,c2,night]=skyCols();
+ for(const [a,bb] of WINDOWS){
+  wallPoly(b,'R',a,bb,20,64,'#2b2640');
+  wallPoly(b,'R',a+0.12,bb-0.12,23,61,c2);wallPoly(b,'R',a+0.12,bb-0.12,42,61,c1);
+  if(night){for(const [sx,sy] of STARS){const gx=a+0.15+sx*(bb-a-0.3),z=25+sy*34;const p=P(gx,0);if(((t/700+sx*10)|0)%7)R(p[0],p[1]-z,1,1,'#fff')}
+   const m=P(a+0.6,0);if(a===14.0){R(m[0],m[1]-55,4,4,'#fff6c8');R(m[0]+1,m[1]-56,3,1,'#fff6c8')}}
+  else{const cx=((t/9000)%1);const p=P(a+0.15+cx*(bb-a-0.5),0);R(p[0],p[1]-52,7,2,'#ffffff');R(p[0]+2,p[1]-54,4,2,'#ffffff')}
+  const mid=(a+bb)/2;wallPoly(b,'R',mid-0.04,mid+0.04,23,61,'#2b2640');wallPoly(b,'R',a+0.12,bb-0.12,41,43,'#2b2640');
+  wallPoly(b,'R',a,bb,18,21,'#6f68a0');
+ }
+ // 时钟
+ const cp=P(4.2,0);const cx=cp[0],cy=cp[1]-56;
+ for(let i=0;i<28;i++){const an=i/28*Math.PI*2;R(cx+Math.round(Math.cos(an)*6),cy+Math.round(Math.sin(an)*6),1,1,'#1a1726')}
+ for(let y=-5;y<=5;y++){const w=Math.round(Math.sqrt(25-y*y));R(cx-w,cy+y,w*2+1,1,'#f4f1e8')}
+ const d=new Date();const ha=((d.getHours()%12)+d.getMinutes()/60)/12*Math.PI*2-Math.PI/2,ma=d.getMinutes()/60*Math.PI*2-Math.PI/2;
+ for(let r=0;r<=3;r++)R(cx+Math.round(Math.cos(ha)*r),cy+Math.round(Math.sin(ha)*r),1,1,'#222');
+ for(let r=0;r<=5;r++)R(cx+Math.round(Math.cos(ma)*r),cy+Math.round(Math.sin(ma)*r),1,1,'#d33');
+}
+
+/* ---------- 家具 ---------- */
+const FURN=[];
+function addF(key,draw){FURN.push({key,draw})}
+const WOOD=['#d39a5f','#a66f3f','#8c5b31'];
+function plant(x,y,big){addF(x+y,()=>{isoBox(b,x-0.22,y-0.22,0.44,0.44,0,7,'#9b5a3a','#7a4329','#64361f');const p=P(x,y);const L=['#2f8f4e','#3fae5f','#57c878'];
+ const s=big?1.4:1;const pts=[[0,-12],[-4,-10],[4,-10],[-6,-15],[5,-16],[0,-19],[-3,-21],[3,-23],[0,-26]];
+ for(let i=0;i<pts.length;i++){const q=pts[i];if(!big&&i>6)break;R(p[0]+q[0]*s-2,p[1]+q[1]*s-1,5,4,L[i%3])}})}
+DESKS.forEach((d,i)=>{
+ addF(d.dx+d.w/2+d.dy+d.d/2,t=>{
+  isoBox(b,d.dx,d.dy,d.w,d.d,0,12,WOOD[0],WOOD[1],WOOD[2]);
+  isoBox(b,d.dx+0.05,d.dy+0.05,d.w-0.1,d.d-0.1,10,2,'#e0aa70','#b37a48','#9a6538');
+  // 显示器
+  isoBox(b,d.dx+0.75,d.dy+0.25,0.12,0.12,12,5,'#2a2838','#222030','#1a1826');
+  isoBox(b,d.dx+0.3,d.dy+0.18,1.0,0.14,15,12,'#3a3750','#2a2838','#24223a');
+  const own=d.owner;let sc='#26344a';
+  if(own){const s=own.status,ph=(t/180+i)|0;
+   if(s==='working')sc=(ph%3)?'#5cc8ff':'#7fd6ff';
+   else if(s==='error')sc=(ph%2)?'#ff4d5a':'#7a1f2a';
+   else if(s==='waiting')sc='#ffd45c';
+   else if(s==='done')sc='#46e08f';
+   else sc='#2a3b52';}
+  const A=P(d.dx+0.38,d.dy+0.32),B2=P(d.dx+1.22,d.dy+0.32);
+  fillPoly(b,[up(A,17),up(B2,17),up(B2,26),up(A,26)],sc);
+  if(own&&own.status==='working'){const ph=(t/120)|0;for(let k=0;k<3;k++){const w=2+((ph+k*3)%5);R(A[0]+3,A[1]-24+k*3+k*0.5,w,1,'#1e5a85')}}
+  // 键盘 + 杯子
+  isoBox(b,d.dx+0.45,d.dy+0.5,0.7,0.2,12,1,'#d8d6e6','#9997ab','#8a889c');
+  isoBox(b,d.dx+1.35,d.dy+0.45,0.14,0.14,12,3,'#fff','#ddd',['#e8574b','#4a90e2','#50c878','#f5a623'][i%4]);
+ });
+ // 椅子（画在坐着的人之后）
+ addF(d.seat.x+d.seat.y+0.03,()=>chair(d.seat.x,d.seat.y));
+});
+function chair(x,y){const p=P(x,y);const X=p[0],Y=p[1];
+ R(X-1,Y-4,2,4,'#25212f');R(X-4,Y-1,8,1,'#25212f');
+ R(X-4,Y-6,8,2,'#4b4566');R(X-4,Y-12,8,6,'#4b4566');R(X-4,Y-12,8,1,'#6a6390');R(X+3,Y-11,1,5,'#3a3550');}
+// 热桌（给新加入的 bot）
+addF(14.25+9.25+1.0,()=>{isoBox(b,14.25,9.25,3.7,0.75,0,11,'#e7e3ef','#b9b4c9','#a39eb6');
+ HOT.forEach((h,i)=>{isoBox(b,h.seat.x-0.25,9.45,0.5,0.32,11,1,'#555','#444','#333');const o=h.owner;const A=P(h.seat.x-0.22,9.5),B2=P(h.seat.x+0.22,9.5);
+  fillPoly(b,[up(A,12),up(B2,12),up(B2,19),up(A,19)],o&&o.status==='working'?'#7fd6ff':'#3a3750')})});
+HOT.forEach(h=>addF(h.seat.x+h.seat.y+0.03,()=>chair(h.seat.x,h.seat.y)));
+// 沙发 + 茶几 + 懒人沙发
+addF(14.2+0.7+0.3,()=>{isoBox(b,14.2,0.75,3.2,0.85,0,7,'#c0506a','#8f3a50','#7a3044');
+ isoBox(b,14.2,0.6,3.2,0.25,0,19,'#d65f7b','#a04560','#8a3a52');
+ isoBox(b,14.05,0.6,0.25,1.05,0,11,'#d65f7b','#a04560','#8a3a52');isoBox(b,17.3,0.6,0.25,1.05,0,11,'#d65f7b','#a04560','#8a3a52');
+ for(let k=0;k<3;k++)isoBox(b,14.35+k*1.0,0.9,0.9,0.65,7,1,'#e0738d','#b04a65','#b04a65');});
+addF(15.0+2.6+1.5,()=>{isoBox(b,15.0,2.55,2.0,0.7,0,7,'#8a6a4c','#6a4e36','#5a412c');isoBox(b,15.0,2.55,2.0,0.7,7,1,'#a98260','#8a6a4c','#7a5c40');
+ isoBox(b,15.4,2.75,0.2,0.2,8,3,'#fff','#ddd','#ccc');const p=P(16.4,2.85);R(p[0]-3,p[1]-10,6,2,'#ffd84d')});
+[[14.6,4.35,'#f5a623'],[16.2,4.55,'#4ab0a0'],[17.8,4.35,'#7b6cd9']].forEach(([x,y,c])=>addF(x+y-0.05,()=>{const p=P(x,y);
+ for(let yy=-6;yy<=1;yy++){const w=Math.round(Math.sqrt(1-((yy+2.5)/4.5)**2)*8);R(p[0]-w,p[1]+yy-1,w*2,1,yy<-3?shade(c,0.15):c)}R(p[0]-6,p[1]-1,12,1,shade(c,-0.3))}));
+// 咖啡吧台
+addF(17.3+0.1+1.2,t=>{isoBox(b,17.3,0.1,1.6,0.8,0,14,'#e7e3ef','#b9b4c9','#a39eb6');isoBox(b,17.3,0.1,1.6,0.8,14,1,'#5a5470','#47415c','#3d3852');
+ isoBox(b,17.55,0.2,0.55,0.5,15,13,'#30303a','#24242c','#1c1c22');const p=P(17.82,0.7);R(p[0]-2,p[1]-25,2,2,((t/500)|0)%2?'#ff4d5a':'#7a1f2a');
+ R(p[0]-1,p[1]-20,3,3,'#f4f1e8');isoBox(b,18.35,0.35,0.15,0.15,15,4,'#fff','#ddd','#c44')});
+// 书架（右墙）
+addF(11.6+0.05+1.0,()=>{isoBox(b,11.6,0.05,1.4,0.4,0,44,'#7a5032','#5e3c25','#4e321f');
+ const cols=['#e8574b','#4a90e2','#50c878','#f5a623','#9b59b6','#ffd84d','#1abc9c'];
+ for(let s=0;s<4;s++){for(let k=0;k<6;k++){const A=P(11.68+k*0.21,0.45),z=4+s*10;R(A[0],A[1]-z-7,2,7,cols[(s*3+k)%7])}}});
+// 饮水机
+addF(13.4+12.3,()=>{isoBox(b,13.2,12.1,0.45,0.45,0,16,'#e8eef5','#c3cbd6','#aab3c0');isoBox(b,13.27,12.17,0.3,0.3,16,9,'#8fd0ff','#5fb0ea','#4a98d4')});
+plant(0.35,0.35,true);plant(13.35,0.4,true);plant(0.4,12.6,false);plant(18.5,12.5,true);plant(18.55,5.3,false);plant(13.4,7.7,false);plant(12.5,12.6,false);
+
+/* ================= 角色 ================= */
+const SHIRTS=['#e8574b','#4a90e2','#50c878','#f5a623','#9b59b6','#1abc9c','#e91e63','#ff7f50','#3f51b5','#8bc34a','#00bcd4','#ff5722','#a1887f','#607d8b','#cddc39','#673ab7','#009688','#ffc107','#f06292','#4db6ac','#7986cb','#d4a373','#aed581','#ba68c8','#4fc3f7'];
+const HAIRS=['#2b1d14','#4a2f1d','#141414','#6b4226','#c9a26b','#8e3b2f','#3b3b5c','#e0e0e0'];
+const SKINS=['#f6d1b0','#eec09a','#d9a27a','#b57a52'];
+const bots=new Map();let botOrder=[];
+const PX={q:['.###.','#...#','...#.','..#..','..#..','.....','..#..'],ex:['..#..','..#..','..#..','..#..','..#..','.....','..#..'],ok:['.....','....#','...##','#.##.','###..','.#...','.....'],z:['####','..#.','.#..','####']};
+function bitmap(x,y,m,col){for(let r=0;r<m.length;r++)for(let c=0;c<m[r].length;c++)if(m[r][c]==='#')R(x+c,y+r,1,1,col)}
+class Bot{
+ constructor(name,idx){
+  this.name=name;this.idx=idx;const h=hash(name);
+  this.shirt=SHIRTS[idx%SHIRTS.length];this.shirtD=shade(this.shirt,-0.28);this.hair=HAIRS[h%HAIRS.length];this.skin=SKINS[(h>>>4)%SKINS.length];
+  this.pants=['#2f3350','#3d3a33','#24324a','#4a3b5c'][(h>>>8)%4];
+  this.seat=SEATS.find(s=>!s.owner)||null;if(this.seat)this.seat.owner=this;
+  this.status='idle';this.task='';this.t=0;this.has=false;this.cele=0;this.flashUntil=0;
+  this.x=0;this.y=0;this.path=[];this.goalKey='';this.pose='stand';this.spot=null;this.pauseUntil=0;this.spawned=false;
+  this.ph=Math.random()*1000;this.dir=1;this.headX=0;this.headY=0;this.ax=0;this.ay=0;
+ }
+ setStatus(s,task,t,fresh){this.status=s;this.task=task||'';this.t=t;this.has=true;if(fresh){this.flashUntil=performance.now()+8000;if(s==='done')this.cele=performance.now()+5500}}
+ goal(now){
+  const s=this.status,st=this.seat;
+  if(st&&(s==='working'||s==='error'))return {k:'seat',p:st.seat,pose:'sitBack'};
+  if(st&&s==='waiting')return {k:'side',p:st.side,pose:'wave'};
+  if(st&&s==='done')return now<this.cele?{k:'side',p:st.side,pose:'cheer'}:{k:'seat',p:st.seat,pose:'sitBack'};
+  if(s==='idle'&&this.spot)return {k:'spot'+IDLE_SPOTS.indexOf(this.spot),p:this.spot,pose:this.spot.pose,lift:this.spot.lift};
+  return {k:'wander',p:null,pose:s==='waiting'?'wave':s==='done'&&now<this.cele?'cheer':'stand'};
+ }
+ update(dt,now){
+  const g=this.goal(now);
+  if(!this.spawned){this.spawned=true;const p=g.p||randFloor();this.x=p.x;this.y=p.y;this.goalKey=g.k;this.pauseUntil=now+Math.random()*6000}
+  if(g.k!==this.goalKey){this.goalKey=g.k;this.path=g.p?makePath(this,g.p):[];this.pauseUntil=now+(g.p?0:500+Math.random()*1500)}
+  if(g.k==='wander'&&!this.path.length&&now>this.pauseUntil){this.path=makePath(this,randFloor());this.pauseUntil=now+3000+Math.random()*7000}
+  if(this.path.length){
+   const tgt=this.path[0],dx=tgt.x-this.x,dy=tgt.y-this.y,d=Math.hypot(dx,dy),sp=2.1*dt;
+   if(d<=sp){this.x=tgt.x;this.y=tgt.y;this.path.shift();if(!this.path.length&&g.k==='wander')this.pauseUntil=now+3000+Math.random()*7000}
+   else{this.x+=dx/d*sp;this.y+=dy/d*sp}
+   this.dir=(dx+dy)>=0?1:-1;this.pose=this.path.length?'walk':g.pose;this.lift=0;
+  }else{this.pose=g.pose;this.lift=g.lift||0}
+ }
+ draw(now,selected){
+  const p=P(this.x,this.y);let X=Math.round(p[0]),Y=Math.round(p[1]);
+  const s=this.status,t=now+this.ph,col=SC[s];
+  if(s==='error'&&this.pose!=='walk')X+=((t/45)|0)%2?1:-1;
+  // 状态环
+  const pulse=now<this.flashUntil?(((t/250)|0)%2):0;
+  ring(X,Y,7+pulse,3+pulse*0.5,col);if(selected){ring(X,Y,10+(((t/300)|0)%2),5,'#ffffff')}
+  const shirt=s==='error'?(((t/200)|0)%2?'#ff4d5a':'#c92a3a'):this.shirt,shirtD=s==='error'?'#8a1a26':this.shirtD;
+  const sk=this.skin,hr=this.hair,pn=this.pants;let head;
+  const blink=((t/2600)|0)%9===0&&(t%2600)<160;
+  const face=(hx,hy)=>{R(hx,hy,6,7,sk);R(hx,hy-1,6,2,hr);R(hx-1,hy,1,4,hr);R(hx+6,hy,1,4,hr);if(!blink){R(hx+1,hy+3,1,1,'#1b1b22');R(hx+4,hy+3,1,1,'#1b1b22')}R(hx+2,hy+5,2,1,shade(sk,-0.25))};
+  const back=(hx,hy)=>{R(hx-1,hy-1,8,8,hr);R(hx,hy+7,6,1,sk)};
+  switch(this.pose){
+   case 'sitBack':{const typ=s==='working'?((t/110)|0)%2:0;
+    R(X-4,Y-16,8,6,shirt);R(X+2,Y-16,2,6,shirtD);R(X-6,Y-16+typ,2,4,shirtD);R(X+4,Y-15-typ,2,4,shirtD);
+    back(X-3,Y-24);head=[X,Y-25];
+    if(s==='done'&&!(now<this.cele)){}
+    break}
+   case 'sitFront':{const L=this.lift||0;const yy=Y-L;
+    R(X-3,yy-8,2,6,pn);R(X+1,yy-8,2,6,pn);R(X-3,yy-2,2,1,'#1b1b22');R(X+1,yy-2,2,1,'#1b1b22');
+    R(X-4,yy-14,8,6,shirt);R(X+2,yy-14,2,6,shirtD);R(X-6,yy-13,2,5,shirtD);R(X+4,yy-13,2,5,shirtD);
+    face(X-3,yy-21);head=[X,yy-22];
+    if(s==='idle'&&((t/4000)|0)%3===0){const zt=(t%4000)/4000;bitmap(X+5+Math.round(zt*4),yy-26-Math.round(zt*8),PX.z,'rgba(255,255,255,'+(1-zt).toFixed(2)+')')}
+    break}
+   default:{ // stand / walk / wave / cheer / sip
+    let jy=0,la=0,ra=0;const ph=((t/140)|0)%2;
+    if(this.pose==='cheer'){jy=-Math.round(Math.abs(Math.sin(t/130))*5)}
+    if(this.pose==='walk'){R(X-3,Y-5+(ph?1:0),2,5-(ph?1:0),pn);R(X+1,Y-5+(ph?0:1),2,5-(ph?0:1),pn)}
+    else{R(X-3,Y-5+jy,2,5,pn);R(X+1,Y-5+jy,2,5,pn)}
+    R(X-3,Y-1+jy,2,1,'#1b1b22');R(X+1,Y-1+jy,2,1,'#1b1b22');
+    const by=Y-11+jy+(this.pose==='walk'&&ph?-1:0);
+    R(X-4,by,8,6,shirt);R(X+2,by,2,6,shirtD);
+    if(this.pose==='wave'){const w=((t/220)|0)%2;R(X-6,by,2,5,shirtD);R(X+4+w,by-6,2,6,shirt);R(X+4+w,by-8,2,2,sk)}
+    else if(this.pose==='cheer'){R(X-6,by-6,2,6,shirt);R(X+4,by-6,2,6,shirt);R(X-6,by-8,2,2,sk);R(X+4,by-8,2,2,sk)}
+    else if(this.pose==='sip'){const sipping=((t/1800)|0)%3===0;R(X-6,by,2,5,shirtD);if(sipping){R(X+4,by-2,2,4,shirtD);R(X+3,by-4,3,3,'#fff')}else{R(X+4,by,2,5,shirtD);R(X+4,by+5,2,2,'#fff')}}
+    else{const sw=this.pose==='walk'?(ph?1:-1):0;R(X-6,by+sw,2,5,shirtD);R(X+4,by-sw,2,5,shirtD);R(X-6,by+5+sw,2,1,sk);R(X+4,by+5-sw,2,1,sk)}
+    if(this.pose==='walk'&&this.dir<0)back(X-3,by-7);else face(X-3,by-7);
+    head=[X,by-8];
+   }
+  }
+  if(this.name==='Leader'){R(head[0]-3,head[1]-3,6,2,'#ffd23f');R(head[0]-3,head[1]-5,1,2,'#ffd23f');R(head[0],head[1]-5,1,2,'#ffd23f');R(head[0]+2,head[1]-5,1,2,'#ffd23f');head=[head[0],head[1]-5]}
+  // 状态图标气泡
+  let icon=null,icol=null;
+  if(s==='waiting'){icon=PX.q;icol='#d99a00'}else if(s==='error'){icon=PX.ex;icol='#e0303d'}else if(s==='done'&&!(now<this.cele)){icon=PX.ok;icol='#1f9d55'}
+  let top=head[1];
+  if(icon){const bob=s==='waiting'?(((t/300)|0)%2):0;const ix=head[0]-5,iy=head[1]-14-bob;
+   R(ix,iy,11,11,'#15131f');R(ix+1,iy+1,9,9,'#ffffff');R(head[0]-1,iy+11,3,1,'#15131f');R(head[0],iy+12,1,1,'#15131f');R(head[0]-1,iy+10,3,1,'#ffffff');
+   bitmap(ix+3,iy+2,icon,icol);top=iy}
+  if(s==='error'&&this.pose==='sitBack'&&this.seat){const m=P(this.seat.dx+0.8,this.seat.dy+0.25);for(let k=0;k<3;k++){const q=((t/600+k/3)%1);R(m[0]-2+Math.sin(t/300+k)*3,m[1]-30-q*14,3,3,'rgba(120,120,130,'+(0.7-q*0.7).toFixed(2)+')')}}
+  this.ax=X;this.ay=Y;this.headX=head[0];this.headY=top;
+ }
+}
+function ring(X,Y,rx,ry,col){for(let i=0;i<36;i++){const a=i/36*Math.PI*2;R(X+Math.round(Math.cos(a)*rx),Y+Math.round(Math.sin(a)*ry),1,1,col)}}
+function ensureBot(name){let bt=bots.get(name);if(!bt){bt=new Bot(name,bots.size);bots.set(name,bt);botOrder.push(name);assignIdle()}return bt}
+function assignIdle(){
+ const idle=[...bots.values()].filter(x=>x.status==='idle').sort((a,c)=>hash(a.name+'s')-hash(c.name+'s'));
+ for(const x of bots.values())x.spot=null;
+ idle.slice(0,IDLE_SPOTS.length).forEach((x,i)=>x.spot=IDLE_SPOTS[i]);
+}
+BOTS.forEach(ensureBot);
+function syncFromState(){
+ for(const bt of bots.values()){bt.status='idle';bt.task='';bt.t=0;bt.has=false;bt.cele=0}
+ for(const [n,v] of Object.entries(state.bots)){const bt=ensureBot(n);bt.setStatus(demo?v.status:viewStatus(v),v.task,v.t,false)}
+ assignIdle();scheduleUI();
+}
+syncFromState();
+
+/* ---------- 粒子 ---------- */
+const parts=[];
+function spawnConfetti(X,Y){const cs=['#ff4d5a','#ffd23f','#3ddc84','#4aa3ff','#c77dff'];for(let i=0;i<4;i++)parts.push({x:X,y:Y,vx:(Math.random()-0.5)*60,vy:-40-Math.random()*50,c:cs[(Math.random()*5)|0],life:1.2})}
+let steamT=0;
+
+/* ================= 视图（缩放/平移） ================= */
+const cv=$('cv'),cx=cv.getContext('2d');
+let dpr=1,CW=0,CH=0,availH=0;
+const view={zoom:1,pan:{x:0,y:0},tz:null,tp:null};
+let selected=null;
+function sheetMode(){return matchMedia('(max-width:760px) and (orientation:portrait)').matches}
+function resize(){
+ dpr=Math.min(window.devicePixelRatio||1,3);
+ const r=$('stage').getBoundingClientRect();
+ CW=Math.max(1,Math.round(r.width*dpr));CH=Math.max(1,Math.round(r.height*dpr));
+ cv.width=CW;cv.height=CH;
+ const sh=sheetMode()?(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet'))||92):0;
+ availH=Math.max(100*dpr,CH-sh*dpr-46*dpr);
+ if(!zoomInit){zoomInit=true;view.zoom=defZoom()}
+}
+const defZoom=()=>sheetMode()?1.3:1;let zoomInit=false;
+function fitScale(){const f=Math.min((CW-12*dpr)/BW,availH/BH);return f>=2?Math.floor(f*2)/2:f}
+function S(){return fitScale()*view.zoom}
+function origin(s){return [(CW-BW*s)/2+view.pan.x,40*dpr+(availH-BH*s)/2+view.pan.y]}
+function zoomAt(sx,sy,nz){nz=Math.max(0.8,Math.min(5,nz));const s0=S(),[ox,oy]=origin(s0);const bx=(sx-ox)/s0,by=(sy-oy)/s0;
+ view.zoom=nz;const s1=S();const [nx,ny]=origin(s1);view.pan.x+=(sx-bx*s1)-nx;view.pan.y+=(sy-by*s1)-ny;view.tz=null;view.tp=null}
+function centerOn(bt){const minZ=sheetMode()?2.4:1.6;const nz=Math.max(view.zoom,minZ);const s=fitScale()*nz;
+ const bx=bt.ax,by=bt.ay-12;const px=-(bx-BW/2)*s,py=-(by-BH/2)*s;view.tz=nz;view.tp={x:px,y:py}}
+window.addEventListener('resize',()=>{resize()});
+if(window.visualViewport)visualViewport.addEventListener('resize',resize);
+document.addEventListener('gesturestart',e=>e.preventDefault());
+const ptrs=new Map();let gest=null;
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(_){}ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===1)gest={type:'pan',sx:e.clientX,sy:e.clientY,px:view.pan.x,py:view.pan.y,moved:false};
+ else if(ptrs.size===2){const [a,c]=[...ptrs.values()];gest={type:'pinch',d0:Math.hypot(a.x-c.x,a.y-c.y)||1,z0:view.zoom,last:[(a.x+c.x)/2,(a.y+c.y)/2]}}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!gest)return;
+ if(gest.type==='pan'){const dx=e.clientX-gest.sx,dy=e.clientY-gest.sy;if(Math.hypot(dx,dy)>6)gest.moved=true;if(gest.moved){view.pan.x=gest.px+dx*dpr;view.pan.y=gest.py+dy*dpr;view.tz=null;view.tp=null}}
+ else if(gest.type==='pinch'&&ptrs.size>=2){const [a,c]=[...ptrs.values()];const d=Math.hypot(a.x-c.x,a.y-c.y);const m=[(a.x+c.x)/2,(a.y+c.y)/2];
+  const r=cv.getBoundingClientRect();view.pan.x+=(m[0]-gest.last[0])*dpr;view.pan.y+=(m[1]-gest.last[1])*dpr;gest.last=m;
+  zoomAt((m[0]-r.left)*dpr,(m[1]-r.top)*dpr,gest.z0*d/gest.d0)}});
+function endPtr(e){const was=gest;ptrs.delete(e.pointerId);
+ if(was&&was.type==='pan'&&!was.moved&&e.type==='pointerup')handleTap(e);
+ if(ptrs.size===1){const [a]=[...ptrs.values()];gest={type:'pan',sx:a.x,sy:a.y,px:view.pan.x,py:view.pan.y,moved:true}}else if(!ptrs.size)gest=null}
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr,view.zoom*Math.exp(-e.deltaY*0.0015))},{passive:false});
+$('zin').onclick=()=>zoomAt(CW/2,CH/2,view.zoom*1.35);
+$('zout').onclick=()=>zoomAt(CW/2,CH/2,view.zoom/1.35);
+$('zfit').onclick=()=>{view.tz=defZoom();view.tp={x:0,y:0}};
+function handleTap(e){const r=cv.getBoundingClientRect();const s=S(),[ox,oy]=origin(s);const bx=((e.clientX-r.left)*dpr-ox)/s,by=((e.clientY-r.top)*dpr-oy)/s;
+ let best=null,bd=1e9;for(const bt of bots.values()){if(bx>bt.ax-8&&bx<bt.ax+8&&by>bt.headY-4&&by<bt.ay+4){const d=bt.x+bt.y;if(!best||d>bd){best=bt;bd=d}}}
+ if(!best){for(const bt of bots.values()){const d=Math.hypot(bx-bt.ax,by-(bt.ay-10));if(d<14&&(!best||d<bd)){best=bt;bd=d}}}
+ select(best?best.name:null,false)}
+function select(name,fromList){selected=name;if(name&&fromList){const bt=bots.get(name);if(bt)centerOn(bt);if(sheetMode())$('side').classList.remove('open')}
+ renderList();if(name&&!fromList){const el=$('list').querySelector('[data-n="'+CSS.escape(name)+'"]');if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}}
+
+/* ================= 渲染循环 ================= */
+let lastT=performance.now(),bgReady=false;
+function truncate(s,n){const a=[...s];return a.length>n?a.slice(0,n-1).join('')+'…':s}
+function bubble(text,x,y,col,fz,maxW,maxLines){
+ cx.font='600 '+fz+'px -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif';
+ const lines=[];let cur='';
+ for(const ch of [...text]){const tst=cur+ch;if(cx.measureText(tst).width>maxW&&cur){lines.push(cur);cur=ch;if(lines.length>=maxLines)break}else cur=tst}
+ if(lines.length<maxLines&&cur)lines.push(cur);else if(lines.length>=maxLines&&cur){lines[maxLines-1]=truncate(lines[maxLines-1],Math.max(2,[...lines[maxLines-1]].length))+''}
+ const w=Math.max(...lines.map(l=>cx.measureText(l).width))+fz*1.0,lh=fz*1.3,h=lines.length*lh+fz*0.6,pad=Math.max(2,Math.round(fz/6));
+ const bx=Math.round(x-w/2),by=Math.round(y-h-fz*0.5);
+ cx.fillStyle='#000';cx.fillRect(bx-pad,by-pad,w+pad*2,h+pad*2);
+ cx.fillStyle='#fffdf7';cx.fillRect(bx,by,w,h);
+ cx.fillStyle=col;cx.fillRect(bx,by,Math.max(3,pad+1),h);
+ cx.fillStyle='#000';cx.beginPath();cx.moveTo(x-fz*0.4,by+h+pad);cx.lineTo(x+fz*0.4,by+h+pad);cx.lineTo(x,by+h+pad+fz*0.5);cx.fill();
+ cx.fillStyle='#1b1830';cx.textBaseline='top';cx.textAlign='left';
+ lines.forEach((l,i)=>cx.fillText(l,bx+fz*0.6,by+fz*0.35+i*lh));
+}
+function nameTag(text,x,y,fz,col){cx.font='700 '+fz+'px -apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif';const w=cx.measureText(text).width+fz*0.8,h=fz*1.35;
+ cx.fillStyle='rgba(10,8,20,.85)';cx.fillRect(Math.round(x-w/2),Math.round(y),w,h);cx.fillStyle=col||'#fff';cx.textBaseline='top';cx.textAlign='center';cx.fillText(text,x,y+fz*0.17);cx.textAlign='left'}
+function frame(now){
+ requestAnimationFrame(frame);
+ const dt=Math.min(0.1,(now-lastT)/1000);lastT=now;
+ if(!bgReady){drawBG();bgReady=true}
+ if(view.tz!=null){view.zoom+=(view.tz-view.zoom)*Math.min(1,dt*7);if(Math.abs(view.tz-view.zoom)<0.002){view.zoom=view.tz;view.tz=null}}
+ if(view.tp){view.pan.x+=(view.tp.x-view.pan.x)*Math.min(1,dt*7);view.pan.y+=(view.tp.y-view.pan.y)*Math.min(1,dt*7);if(Math.hypot(view.tp.x-view.pan.x,view.tp.y-view.pan.y)<1)view.tp=null}
+ for(const bt of bots.values())bt.update(dt,now);
+ // ---- 缓冲区 ----
+ b.clearRect(0,0,BW,BH);b.drawImage(bg,0,0);drawWallDyn(now);
+ const items=FURN.map(f=>({k:f.key,d:f.draw}));
+ for(const bt of bots.values())items.push({k:bt.x+bt.y+0.01,d:()=>bt.draw(now,bt.name===selected)});
+ items.sort((a,c)=>a.k-c.k);for(const it of items)it.d(now);
+ for(const bt of bots.values())if(bt.pose==='cheer'&&Math.random()<dt*8)spawnConfetti(bt.headX,bt.headY);
+ steamT+=dt;if(steamT>0.35){steamT=0;const p=P(17.82,0.7);parts.push({x:p[0]-1,y:p[1]-29,vx:(Math.random()-0.5)*4,vy:-9,c:'#ffffff',life:1.6,steam:1})}
+ for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.life-=dt;if(q.life<=0){parts.splice(i,1);continue}q.x+=q.vx*dt;q.y+=q.vy*dt;if(!q.steam)q.vy+=90*dt;
+  b.globalAlpha=q.steam?Math.max(0,q.life/1.6*0.6):1;R(q.x,q.y,q.steam?2:2,q.steam?2:2,q.c);b.globalAlpha=1}
+ // ---- 屏幕 ----
+ cx.setTransform(1,0,0,1,0,0);cx.imageSmoothingEnabled=false;cx.clearRect(0,0,CW,CH);
+ const s=S(),[ox,oy]=origin(s);
+ cx.drawImage(buf,Math.round(ox),Math.round(oy),Math.round(BW*s),Math.round(BH*s));
+ const cssScale=s/dpr;
+ const fz=Math.round(Math.max(10,Math.min(14,cssScale*5))*dpr);
+ const showText=cssScale>=1.25,showNames=cssScale>=2.2;
+ const list=[...bots.values()].sort((a,c)=>a.headY-c.headY);
+ for(const bt of list){const X=ox+bt.headX*s,Y=oy+bt.headY*s;const sel=bt.name===selected;
+  if(showNames||sel)nameTag(bt.name,ox+bt.ax*s,oy+(bt.ay+6)*s,Math.round((sel?12:10)*dpr),sel?'#fff':'#d8d3ee');
+  if(sel){bubble((bt.has?SL[bt.status]+'：'+(bt.task||'（无描述）'):'暂无动态'),X,Y,SC[bt.status],Math.round(13*dpr),190*dpr,3)}
+  else if(showText&&bt.has&&bt.status!=='idle'&&bt.task){bubble(truncate(bt.task,showNames?16:10),X,Y,SC[bt.status],fz,999*dpr,1)}}
+}
+
+/* ================= 侧边栏 ================= */
+function scheduleUI(){if(uiPending)return;uiPending=true;requestAnimationFrame(()=>{uiPending=false;renderList();renderHeader()})}
+function ago(t){if(!t)return '';const d=Math.max(0,(Date.now()-t)/1000);if(d<45)return '刚刚';if(d<3600)return Math.round(d/60)+' 分钟前';if(d<86400)return Math.round(d/3600)+' 小时前';return Math.round(d/86400)+' 天前'}
+function hhmm(t){const d=new Date(t);return d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderList(){
+ const arr=[...bots.values()].sort((a,c)=>(SORD[a.status]-SORD[c.status])||((c.t||0)-(a.t||0))||(a.idx-c.idx));
+ const idleSig=arr.filter(x=>x.status==='idle').map(x=>x.name).join('|');if(idleSig!==lastIdle){lastIdle=idleSig;assignIdle()}
+ $('list').innerHTML=arr.map(bt=>{const c=SC[bt.status];return '<div class="row'+(bt.name===selected?' sel':'')+'" data-n="'+esc(bt.name)+'"><i class="dot" style="background:'+c+'"></i><div class="mid"><div class="nm">'+esc(bt.name)+' <span class="st" style="color:'+c+'">'+SL[bt.status]+'</span></div><div class="tk'+(bt.has&&bt.task?'':' none')+'">'+(bt.has?(bt.task?esc(bt.task):'（无描述）'):'暂无动态')+'</div></div><div class="ago">'+ago(bt.t)+'</div></div>'}).join('');
+ const cnt={working:0,waiting:0,error:0,done:0,idle:0};for(const bt of bots.values())cnt[bt.status]++;
+ $('counts').innerHTML='<b>'+bots.size+'</b> 位 · 工作 <b>'+cnt.working+'</b> · 等你 <b style="color:var(--waiting)">'+cnt.waiting+'</b> · 出错 <b style="color:var(--error)">'+cnt.error+'</b> · 完成 <b>'+cnt.done+'</b>';
+}
+function renderHeader(){
+ const map={init:['','启动中'],nokey:['','未设置密钥/令牌'],conn:['conn','连接中…'],ok:['ok','已连接 · 每 5 秒同步'],err:['err',/限流/.test(connMsg)?'GitHub 限流，稍后重试':/令牌|401/.test(connMsg)?'令牌有问题，点「密钥/令牌」':'连接失败，重试中'],nocrypto:['nocrypto','浏览器不支持解密'],demo:['demo','演示模式']};
+ const k=demo?'demo':conn;const [cls,txt]=map[k]||map.init;const el=$('conn');el.className='pill '+cls;el.lastChild.textContent=txt;el.title=connMsg||'';
+ let latest=0;for(const bt of bots.values())if(bt.t>latest)latest=bt.t;
+ $('upd').textContent='最新 '+(latest?hhmm(latest)+'（'+ago(latest)+'）':'—')+(lastPollOk&&!demo?' · '+Math.max(0,Math.round((Date.now()-lastPollOk)/1000))+' 秒前同步':'');
+ const f=state.fail||0;$('fail').textContent='无法解密 '+f;$('fail').className=f?'has':'';
+ $('btnDemo').classList.toggle('on',demo);$('btnDemo').textContent=demo?'退出演示':'演示';
+ $('hudsub').textContent=(demo?'演示数据 · 本地加密→解密':'端到端加密 · GitHub 私有仓库');
+}
+setInterval(()=>{renderHeader();renderList()},5000);
+$('list').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)select(r.dataset.n===selected?null:r.dataset.n,true)});
+const side=$('side');
+$('handle').onclick=()=>side.classList.toggle('open');
+$('sh').addEventListener('click',e=>{if(sheetMode()&&!e.target.closest('button'))side.classList.toggle('open')});
+let sy0=null;side.addEventListener('touchstart',e=>{if(e.target.closest('#list'))return;sy0=e.touches[0].clientY},{passive:true});
+side.addEventListener('touchend',e=>{if(sy0==null)return;const d=e.changedTouches[0].clientY-sy0;sy0=null;if(Math.abs(d)>30)side.classList.toggle('open',d<0)},{passive:true});
+
+/* ================= 密钥弹窗 ================= */
+function openModal(){$('keyErr').textContent=HAS_CRYPTO?'':'当前环境没有 WebCrypto（需要 https 打开），无法解密。';$('keyIn').value='';$('tokIn').value='';
+ const hk=!!getKey(),ht=!!getTok();$('keyIn').placeholder=hk?'① 共享密钥：已保存（留空=不变）':'① 粘贴共享密钥';$('tokIn').placeholder=ht?'② GitHub 令牌：已保存（留空=不变）':'② 粘贴 GitHub 令牌（github_pat_…）';
+ $('savedHint').textContent='本机状态：密钥'+(hk?'已保存':'未设置')+' · 令牌'+(ht?'已保存':'未设置');
+ $('modal').classList.remove('hidden');setTimeout(()=>$((hk&&!ht)?'tokIn':'keyIn').focus(),50)}
+function closeModal(){$('modal').classList.add('hidden')}
+$('showKey').onchange=e=>{$('keyIn').type=$('tokIn').type=e.target.checked?'text':'password'};
+$('keyCancel').onclick=()=>{closeModal();renderHeader()};
+function resetCache(){lsDel(LS.shas);lsDel(LS.etag);lsDel(LS.state);shas={};if(!demo){state=freshState();syncFromState()}}
+$('keySave').onclick=()=>{const v=$('keyIn').value.replace(/[\r\n]+/g,'').trim()||getKey();const t=$('tokIn').value.replace(/\s+/g,'')||getTok();
+ if(!v){$('keyErr').textContent='请输入共享密钥';return}
+ if(!t){$('keyErr').textContent='请输入 GitHub 令牌';return}
+ const changed=v!==getKey()||t!==getTok();lsSet(LS.key,v);lsSet(LS.tok,t);if(changed)resetCache();
+ closeModal();if(demo)stopDemo();else{backoff=0;setConn('conn');schedulePoll(0)}};
+$('resetAll').onclick=e=>{e.preventDefault();if(!confirm('清除这台设备上保存的密钥和 GitHub 令牌？'))return;lsDel(LS.key);lsDel(LS.tok);resetCache();clearTimeout(pollTimer);setConn('nokey');openModal()};
+$('keyIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('tokIn').focus()});
+$('tokIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('keySave').click()});
+$('btnKey').onclick=openModal;
+$('tryDemo').onclick=e=>{e.preventDefault();closeModal();startDemo()};
+$('btnDemo').onclick=()=>demo?stopDemo():startDemo();
+
+/* ================= 演示模式（同一条加密→解密路径） ================= */
+const DEMO_TASKS={Leader:['安排今天各 bot 的任务','汇总本周进度给你','检查值班楼同步'],'Hr bots':['给新 bot 写设定','核对各 bot 的说明'],Codex:['修复网页的移动端布局','跑单元测试'],'Canva PPT':['做物理答辩的 PPT','调整幻灯片配色'],Mémoire:['整理 TIPE 文献笔记','写第二章草稿'],Note:['计算 2A 各科最低分','录入数学 DS 成绩'],Révision:['排期末复习计划','整理电磁学笔记'],CS50:['看 Week 5 讲座','写 problem set 4'],'France-IOI':['刷第 4 级题目','复盘动态规划题'],'DELF Examen':['准备口语话题','做听力模拟题'],'Transfer Scolaire':['查转学截止日期','整理申请材料清单'],Quotidien:['生成今天的日程','提醒明早 8 点的课'],Alimentaire:['规划本周晚餐','整理购物清单'],Sport:['安排今晚跑步 5km','记录力量训练'],Santé:['记录睡眠情况','提醒喝水'],'Life Partner':['想周末活动安排'],Administration:['居留续签材料核对','查 CAF 进度'],icost:['记账：午餐 8.5€','月度支出汇总'],'ticket de train':['查鲁昂→巴黎车票','比较 TER 和 Intercités'],Achat:['比较耳机价格','查降价提醒'],'Gestionnaire Mail':['整理收件箱','标记需要回复的邮件'],'Industry Scout':['整理本周行业新闻'],'X Gestion':['整理 X 书签','汇总关注动态'],Stage:['筛选实习岗位','检查新职位'],'典典の工作小助手':['整理工作日程','准备周会纪要']};
+async function demoPush(bot,status,task,wrong){const body=await encryptOpenSSL(JSON.stringify({bot,status,task}),wrong?'not-the-key':demoKey);if(!demo)return;await handleBody(body,Date.now()/1000,demoKey)}
+function demoStep(){const bot=BOTS[(Math.random()*BOTS.length)|0];const r=Math.random();
+ const status=r<0.42?'working':r<0.55?'waiting':r<0.65?'error':r<0.85?'done':'idle';const ts=DEMO_TASKS[bot]||['处理任务'];
+ const task=status==='idle'?'':status==='waiting'?'需要你确认：'+ts[(Math.random()*ts.length)|0]:status==='error'?'卡住了：'+ts[(Math.random()*ts.length)|0]:ts[(Math.random()*ts.length)|0];
+ return demoPush(bot,status,task,Math.random()<0.06)}
+async function startDemo(){if(demo)return;if(!HAS_CRYPTO){showBanner('当前环境没有 WebCrypto，演示模式也需要 https 打开。');return}
+ demo=true;clearTimeout(pollTimer);savedState=state;state=freshState();syncFromState();
+ demoKey='demo-'+bytesToB64(crypto.getRandomValues(new Uint8Array(12)));
+ try{const u=new URL(location.href);u.searchParams.set('demo','1');history.replaceState(null,'',u)}catch(e){}
+ renderHeader();
+ const seed=[['Leader','working','安排今天各 bot 的任务'],['Note','waiting','需要你确认：2A 科目系数表'],['Codex','working','修复网页的移动端布局'],['Révision','done','排好期末复习计划'],['Administration','error','卡住了：居留续签预约页打不开'],['CS50','working','写 problem set 4'],['Stage','waiting','需要你确认：投递这份实习吗'],['Mémoire','working','写第二章草稿']];
+ for(const [n,s,t] of seed){if(!demo)return;await demoPush(n,s,t)}
+ demoTimer=setInterval(()=>{if(demo)demoStep()},2200)}
+function stopDemo(){if(!demo)return;demo=false;clearInterval(demoTimer);demoKey=null;state=savedState||loadState();savedState=null;syncFromState();
+ try{const u=new URL(location.href);u.searchParams.delete('demo');history.replaceState(null,'',u)}catch(e){}
+ renderHeader();if(!getKey()||!getTok())openModal();schedulePoll(0)}
+function showBanner(t){const el=$('banner');el.textContent=t;el.classList.add('show')}
+
+/* 托管平台角标（ship.page）会盖住底部，检测到就把面板往上让 */
+function checkBadge(){const has=!!document.querySelector('ship-page-badge,[class*="ship-page-badge"]');if(has!==document.body.classList.contains('has-badge')){document.body.classList.toggle('has-badge',has);resize()}}
+new MutationObserver(checkBadge).observe(document.body,{childList:true});setTimeout(checkBadge,300);setTimeout(checkBadge,2000);
+/* ================= 启动 ================= */
+resize();renderHeader();renderList();requestAnimationFrame(frame);
+if(!HAS_CRYPTO)showBanner('⚠️ 当前打开方式不支持 WebCrypto（常见于 iOS 上直接打开本地文件）。请用 https 链接打开，才能解密状态。');
+if(qs.get('demo')==='1')startDemo();
+else if(!getKey()||!getTok()){setConn('nokey');openModal()}
+else schedulePoll(0);
+window.__gbw={state:()=>state,bots:()=>[...bots.values()].map(x=>({name:x.name,status:x.status,task:x.task,t:x.t,has:x.has,x:x.x,y:x.y,pose:x.pose})),conn:()=>conn,demo:()=>demo,encrypt:encryptOpenSSL,decrypt:decryptOpenSSL};
+})();
+</script>
+</body>
+</html>
