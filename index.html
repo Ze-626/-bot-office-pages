@@ -65,6 +65,7 @@ button{font:inherit;color:inherit}
 .row .mid{flex:1;min-width:0}
 .row .nm{font-size:14px;font-weight:700;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 .row .st{font-size:11px;font-weight:600}
+.row .badge-long{font-size:10px;font-weight:700;color:#102238;background:var(--working);padding:0 5px;border:2px solid #000;line-height:1.4}
 .row .tk{font-size:12px;color:var(--mut);margin-top:2px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
 .row .tk.none{opacity:.6;font-style:italic}
 .row .ago{font-size:11px;color:var(--mut);flex:none;margin-top:2px;white-space:nowrap}
@@ -133,7 +134,9 @@ const qs=new URLSearchParams(location.search);
 const REPO=(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(qs.get('repo')||'')?qs.get('repo'):DEFAULT_REPO);
 const GH_API='https://api.github.com/repos/'+REPO;
 const POLL_MS=5000; // GitHub 每个令牌每小时 5000 次；每 5 秒 1 次目录请求（未变化时 304）+ 变化的文件，远低于上限
-const STALE_MS=30*60*1000; // 超过 30 分钟没更新的 工作中/已完成 显示为空闲
+const STALE_SHORT_MS=2*60*1000; // 短回复「工作中」2 分钟后显示为空闲
+const STALE_LONG_MS=30*60*1000; // 长任务「工作中」一直保持，30 分钟没动静才兜底改回空闲
+const STALE_DONE_MS=10*60*1000; // 「已完成」约 10 分钟后显示为空闲
 let backoff=0;
 const LS={key:'gbw.key',tok:'gbw.ghtoken',shas:'gbw.shas.'+REPO,etag:'gbw.etag.'+REPO,state:'gbw.state.gh.'+REPO};
 const BOTS=['Leader','Hr bots','Codex','Canva PPT','Mémoire','Note','Révision','CS50','France-IOI','DELF Examen','Transfer Scolaire','Quotidien','Alimentaire','Sport','Santé','Life Partner','Administration','icost','ticket de train','Achat','Gestionnaire Mail','Industry Scout','X Gestion','Stage','典典の工作小助手'];
@@ -180,7 +183,8 @@ function parsePayload(txt){
  const s=String(o.status||'').toLowerCase().trim();
  if(!STATUSES.includes(s))throw new Error('status');
  const ts=Number(o.ts);
- return {bot:o.bot.trim().slice(0,48),status:s,task:String(o.task==null?'':o.task).trim().slice(0,200),ts:(isFinite(ts)&&ts>1e9)?ts:null};
+ const long=o.long===true||o.long==='true'||o.long===1||o.long==='1';
+ return {bot:o.bot.trim().slice(0,48),status:s,task:String(o.task==null?'':o.task).trim().slice(0,200),ts:(isFinite(ts)&&ts>1e9)?ts:null,long};
 }
 
 /* ================= 状态 ================= */
@@ -192,7 +196,12 @@ let saveTimer=null,uiPending=false,lastIdle='';
 function saveState(){if(demo)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>lsSet(LS.state,JSON.stringify(state)),300)}
 const getKey=()=>(lsGet(LS.key)||'').trim();
 const getTok=()=>(lsGet(LS.tok)||'').trim();
-const viewStatus=v=>(Date.now()-v.t>STALE_MS&&(v.status==='working'||v.status==='done'))?'idle':v.status;
+function viewStatus(v){
+ const age=Date.now()-(v.t||0);
+ if(v.status==='working')return age>(v.long?STALE_LONG_MS:STALE_SHORT_MS)?'idle':'working';
+ if(v.status==='done')return age>STALE_DONE_MS?'idle':'done';
+ return v.status;
+}
 
 async function handleBody(body,tSec,pass){
  try{
@@ -205,10 +214,11 @@ async function handleBody(body,tSec,pass){
 function applyUpdate(p,t){
  const prev=state.bots[p.bot];
  if(prev&&prev.t>t)return;
- state.bots[p.bot]={status:p.status,task:p.task,t};
+ state.bots[p.bot]={status:p.status,task:p.task,t,long:!!p.long};
  const b=ensureBot(p.bot);
  const fresh=Date.now()-t<120000;
- b.setStatus(demo?p.status:viewStatus(state.bots[p.bot]),p.task,t,fresh);
+ const rec=state.bots[p.bot];
+ b.setStatus(demo?p.status:viewStatus(rec),p.task,t,fresh,rec.long);
  saveState();scheduleUI();
 }
 
@@ -263,7 +273,7 @@ async function pollOnce(){
  }catch(e){setConn('err',String(e&&e.message||e))}
  finally{polling=false}
 }
-function sweepStale(){if(demo)return;let ch=false;for(const [n,v] of Object.entries(state.bots)){const bt=bots.get(n);if(!bt)continue;const vs=viewStatus(v);if(bt.status!==vs){bt.setStatus(vs,v.task,v.t,false);ch=true}}if(ch){assignIdle();scheduleUI()}}
+function sweepStale(){if(demo)return;let ch=false;for(const [n,v] of Object.entries(state.bots)){const bt=bots.get(n);if(!bt)continue;const vs=viewStatus(v);if(bt.status!==vs||bt.long!==!!v.long){bt.setStatus(vs,v.task,v.t,false,v.long);ch=true}}if(ch){assignIdle();scheduleUI()}}
 setInterval(sweepStale,15000);
 function schedulePoll(delay){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await pollOnce();schedulePoll(backoff||POLL_MS)},delay==null?POLL_MS:delay)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!backoff)schedulePoll(0)});
@@ -473,11 +483,11 @@ class Bot{
   this.shirt=SHIRTS[idx%SHIRTS.length];this.shirtD=shade(this.shirt,-0.28);this.hair=HAIRS[h%HAIRS.length];this.skin=SKINS[(h>>>4)%SKINS.length];
   this.pants=['#2f3350','#3d3a33','#24324a','#4a3b5c'][(h>>>8)%4];
   this.seat=SEATS.find(s=>!s.owner)||null;if(this.seat)this.seat.owner=this;
-  this.status='idle';this.task='';this.t=0;this.has=false;this.cele=0;this.flashUntil=0;
+  this.status='idle';this.task='';this.t=0;this.has=false;this.long=false;this.cele=0;this.flashUntil=0;
   this.x=0;this.y=0;this.path=[];this.goalKey='';this.pose='stand';this.spot=null;this.pauseUntil=0;this.spawned=false;
   this.ph=Math.random()*1000;this.dir=1;this.headX=0;this.headY=0;this.ax=0;this.ay=0;
  }
- setStatus(s,task,t,fresh){this.status=s;this.task=task||'';this.t=t;this.has=true;if(fresh){this.flashUntil=performance.now()+8000;if(s==='done')this.cele=performance.now()+5500}}
+ setStatus(s,task,t,fresh,long){this.status=s;this.task=task||'';this.t=t;this.has=true;this.long=!!long;if(fresh){this.flashUntil=performance.now()+8000;if(s==='done')this.cele=performance.now()+5500}}
  goal(now){
   const s=this.status,st=this.seat;
   if(st&&(s==='working'||s==='error'))return {k:'seat',p:st.seat,pose:'sitBack'};
@@ -560,7 +570,7 @@ function assignIdle(){
 BOTS.forEach(ensureBot);
 function syncFromState(){
  for(const bt of bots.values()){bt.status='idle';bt.task='';bt.t=0;bt.has=false;bt.cele=0}
- for(const [n,v] of Object.entries(state.bots)){const bt=ensureBot(n);bt.setStatus(demo?v.status:viewStatus(v),v.task,v.t,false)}
+ for(const [n,v] of Object.entries(state.bots)){const bt=ensureBot(n);bt.setStatus(demo?v.status:viewStatus(v),v.task,v.t,false,v.long)}
  assignIdle();scheduleUI();
 }
 syncFromState();
@@ -665,7 +675,7 @@ function frame(now){
  const list=[...bots.values()].sort((a,c)=>a.headY-c.headY);
  for(const bt of list){const X=ox+bt.headX*s,Y=oy+bt.headY*s;const sel=bt.name===selected;
   if(showNames||sel)nameTag(bt.name,ox+bt.ax*s,oy+(bt.ay+6)*s,Math.round((sel?12:10)*dpr),sel?'#fff':'#d8d3ee');
-  if(sel){bubble((bt.has?SL[bt.status]+'：'+(bt.task||'（无描述）'):'暂无动态'),X,Y,SC[bt.status],Math.round(13*dpr),190*dpr,3)}
+  if(sel){bubble((bt.has?SL[bt.status]+(bt.status==='working'&&bt.long?' · 长任务':'')+'：'+(bt.task||'（无描述）'):'暂无动态'),X,Y,SC[bt.status],Math.round(13*dpr),190*dpr,3)}
   else if(showText&&bt.has&&bt.status!=='idle'&&bt.task){bubble(truncate(bt.task,showNames?16:10),X,Y,SC[bt.status],fz,999*dpr,1)}}
 }
 
@@ -677,7 +687,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function renderList(){
  const arr=[...bots.values()].sort((a,c)=>(SORD[a.status]-SORD[c.status])||((c.t||0)-(a.t||0))||(a.idx-c.idx));
  const idleSig=arr.filter(x=>x.status==='idle').map(x=>x.name).join('|');if(idleSig!==lastIdle){lastIdle=idleSig;assignIdle()}
- $('list').innerHTML=arr.map(bt=>{const c=SC[bt.status];return '<div class="row'+(bt.name===selected?' sel':'')+'" data-n="'+esc(bt.name)+'"><i class="dot" style="background:'+c+'"></i><div class="mid"><div class="nm">'+esc(bt.name)+' <span class="st" style="color:'+c+'">'+SL[bt.status]+'</span></div><div class="tk'+(bt.has&&bt.task?'':' none')+'">'+(bt.has?(bt.task?esc(bt.task):'（无描述）'):'暂无动态')+'</div></div><div class="ago">'+ago(bt.t)+'</div></div>'}).join('');
+ $('list').innerHTML=arr.map(bt=>{const c=SC[bt.status];return '<div class="row'+(bt.name===selected?' sel':'')+'" data-n="'+esc(bt.name)+'"><i class="dot" style="background:'+c+'"></i><div class="mid"><div class="nm">'+esc(bt.name)+' <span class="st" style="color:'+c+'">'+SL[bt.status]+'</span>'+(bt.status==='working'&&bt.long?' <span class="badge-long">长任务</span>':'')+'</div><div class="tk'+(bt.has&&bt.task?'':' none')+'">'+(bt.has?(bt.task?esc(bt.task):'（无描述）'):'暂无动态')+'</div></div><div class="ago">'+ago(bt.t)+'</div></div>'}).join('');
  const cnt={working:0,waiting:0,error:0,done:0,idle:0};for(const bt of bots.values())cnt[bt.status]++;
  $('counts').innerHTML='<b>'+bots.size+'</b> 位 · 工作 <b>'+cnt.working+'</b> · 等你 <b style="color:var(--waiting)">'+cnt.waiting+'</b> · 出错 <b style="color:var(--error)">'+cnt.error+'</b> · 完成 <b>'+cnt.done+'</b>';
 }
@@ -748,7 +758,7 @@ if(!HAS_CRYPTO)showBanner('⚠️ 当前打开方式不支持 WebCrypto（常见
 if(qs.get('demo')==='1')startDemo();
 else if(!getKey()||!getTok()){setConn('nokey');openModal()}
 else schedulePoll(0);
-window.__gbw={state:()=>state,bots:()=>[...bots.values()].map(x=>({name:x.name,status:x.status,task:x.task,t:x.t,has:x.has,x:x.x,y:x.y,pose:x.pose})),conn:()=>conn,demo:()=>demo,encrypt:encryptOpenSSL,decrypt:decryptOpenSSL};
+window.__gbw={state:()=>state,bots:()=>[...bots.values()].map(x=>({name:x.name,status:x.status,task:x.task,t:x.t,has:x.has,long:!!x.long,x:x.x,y:x.y,pose:x.pose})),conn:()=>conn,demo:()=>demo,encrypt:encryptOpenSSL,decrypt:decryptOpenSSL,sweep:sweepStale};
 })();
 </script>
 </body>
